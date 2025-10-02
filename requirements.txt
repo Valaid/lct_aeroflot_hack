@@ -1,0 +1,27 @@
+# Web & API
+fastapi>=0.100.0
+uvicorn[standard]>=0.22.0
+
+# Dependency Injection
+dependency-injector>=4.40.0
+
+# Configuration
+omegaconf>=2.3.0
+
+# Computer Vision
+opencv-python>=4.8.0
+numpy>=1.21.0
+
+# ONNX Runtime (выберите ОДНУ из трёх строк ниже)
+
+# Для CPU (универсально):
+onnxruntime>=1.15.0
+
+# Для NVIDIA GPU (раскомментируйте, если нужна GPU-ускоренная версия):
+# onnxruntime-gpu>=1.15.0
+
+# Для Windows + AMD/Intel GPU (DirectML):
+# onnxruntime-directml>=1.15.0
+
+# Загрузка моделей из интернета (Яндекс.Диск, HTTP и т.д.)
+requests>=2.28.0

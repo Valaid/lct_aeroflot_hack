@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Инструменты — Анализатор набора</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f9f9f9;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .result {
+            margin-top: 15px;
+            padding: 10px;
+            background: #f0f8ff;
+            border-left: 4px solid #4a90e2;
+        }
+        .error {
+            background: #ffeaea;
+            border-left: 4px solid #e74c3c;
+        }
+        .success {
+            background: #eaf7ea;
+            border-left: 4px solid #2ecc71;
+        }
+        img {
+            max-width: 100%;
+            margin-top: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            background: #4a90e2;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        button:hover {
+            background: #357abd;
+        }
+        input[type="file"] {
+            margin: 10px 0;
+        }
+        .hidden {
+            display: none;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        .card {
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 10px;
+            background: white;
+        }
+        .card img {
+            width: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔍 Анализатор набора инструментов</h1>
+
+    <!-- Single Image Upload -->
+    <div class="section">
+        <h2>Анализ одного изображения</h2>
+        <input type="file" id="singleImage" accept="image/*">
+        <button onclick="analyzeSingle()">Анализировать</button>
+        <div id="singleResult" class="result hidden"></div>
+        <img id="singleVis" class="hidden" alt="Визуализация">
+    </div>
+
+    <!-- Folder-like Upload (multiple files) -->
+    <div class="section">
+        <h2>Анализ папки с изображениями</h2>
+        <input type="file" id="folderImages" accept="image/*" multiple>
+        <button onclick="analyzeFolder()">Анализировать папку</button>
+        <div id="folderResult" class="result hidden"></div>
+        <div id="folderGrid" class="grid"></div>
+        <a id="downloadLink" class="hidden" style="display:none;">
+            <button>Скачать все визуализации (ZIP)</button>
+        </a>
+    </div>
+
+    <script>
+        async function analyzeSingle() {
+            const fileInput = document.getElementById('singleImage');
+            const resultDiv = document.getElementById('singleResult');
+            const visImg = document.getElementById('singleVis');
+
+            if (!fileInput.files[0]) {
+                alert('Выберите изображение');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            try {
+                // Получаем JSON-результат
+                const resJson = await fetch('/api.v1/analyze_image', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!resJson.ok) {
+                    throw new Error(`HTTP ${resJson.status}: ${await resJson.text()}`);
+                }
+
+                const data = await resJson.json();
+
+                // Проверяем, что data — объект и содержит нужные поля
+                if (!data || typeof data !== 'object') {
+                    throw new Error('Сервер вернул некорректный ответ');
+                }
+
+                let msg = `<strong>Результат:</strong><br>`;
+
+                // Безопасное получение списка обнаруженных инструментов
+                let detectedList = Array.isArray(data.detected) ? data.detected.join(', ') : '—';
+                msg += `Обнаружено: ${detectedList}<br>`;
+
+                // Проверка missing
+                if (Array.isArray(data.missing) && data.missing.length > 0) {
+                    msg += `<span style="color:red">Не хватает: ${data.missing.join(', ')}</span><br>`;
+                }
+
+                // Проверка extra
+                if (Array.isArray(data.extra) && data.extra.length > 0) {
+                    msg += `<span style="color:orange">Лишние: ${data.extra.join(', ')}</span><br>`;
+                }
+
+                // Проверка is_complete
+                if (typeof data.is_complete === 'boolean') {
+                    msg += data.is_complete 
+                        ? '<span style="color:green">✅ Набор полный!</span>' 
+                        : '<span style="color:red">❌ Набор неполный</span>';
+                } else {
+                    msg += '<span style="color:gray">⚠️ Статус полноты не определён</span>';
+                }
+
+                resultDiv.innerHTML = msg;
+                resultDiv.className = 'result ' + (
+                    (data.is_complete === true) ? 'success' : 'error'
+                );
+                resultDiv.classList.remove('hidden');
+
+                // Получаем визуализацию
+                const resVis = await fetch('/api.v1/analyze_and_visualize', {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!resVis.ok) {
+                    throw new Error(`Визуализация недоступна: HTTP ${resVis.status}`);
+                }
+                const blob = await resVis.blob();
+                visImg.src = URL.createObjectURL(blob);
+                visImg.classList.remove('hidden');
+
+            } catch (e) {
+                console.error(e);
+                resultDiv.innerHTML = `<span style="color:red">Ошибка: ${e.message}</span>`;
+                resultDiv.className = 'result error';
+                resultDiv.classList.remove('hidden');
+                visImg.classList.add('hidden');
+            }
+        }
+
+        async function analyzeFolder() {
+            const fileInput = document.getElementById('folderImages');
+            const resultDiv = document.getElementById('folderResult');
+            const downloadLink = document.getElementById('downloadLink');
+
+            if (!fileInput.files.length) {
+                alert('Выберите изображения');
+                return;
+            }
+
+            const files = Array.from(fileInput.files).filter(f => 
+                f.name.toLowerCase().endsWith('.jpg') || 
+                f.name.toLowerCase().endsWith('.jpeg') || 
+                f.name.toLowerCase().endsWith('.png')
+            );
+
+            if (files.length === 0) {
+                resultDiv.innerHTML = `<span style="color:red">Нет подходящих изображений (.jpg, .png)</span>`;
+                resultDiv.className = 'result error';
+                resultDiv.classList.remove('hidden');
+                return;
+            }
+
+            // Создаём FormData для анализа
+            const analyzeData = new FormData();
+            files.forEach(f => analyzeData.append('files', f));
+
+            try {
+                const res = await fetch('/api.v1/analyze_folder', {
+                    method: 'POST',
+                    body: analyzeData
+                });
+                const data = await res.json();
+
+                let summary = '<strong>Сводка:</strong><ul>';
+                data.summary.forEach(item => {
+                    summary += `<li><strong>${item.filename}</strong>: `;
+                    if (item.error) {
+                        summary += `❌ Ошибка: ${item.error}`;
+                    } else if (item.is_complete) {
+                        summary += '✅ полный';
+                    } else {
+                        let issues = [];
+                        if (item.missing.length) issues.push(`не хватает: ${item.missing.join(', ')}`);
+                        if (item.extra.length) issues.push(`лишние: ${item.extra.join(', ')}`);
+                        summary += '❌ ' + issues.join('; ');
+                    }
+                    summary += '</li>';
+                });
+                summary += '</ul>';
+
+                resultDiv.innerHTML = summary;
+                resultDiv.classList.remove('hidden');
+                resultDiv.className = 'result';
+
+                // 🔥 Генерируем ссылку для скачивания ZIP
+                // Создаём blob с FormData и отправляем POST запрос
+                const zipData = new FormData();
+                files.forEach(f => zipData.append('files', f));
+
+                const zipBlob = await fetch('/api.v1/download_visualizations', {
+                    method: 'POST',
+                    body: zipData
+                }).then(res => {
+                    if (!res.ok) throw new Error('ZIP не создан');
+                    return res.blob();
+                });
+
+                const zipUrl = URL.createObjectURL(zipBlob);
+                downloadLink.href = zipUrl;
+                downloadLink.download = 'tool_visualizations.zip';
+                downloadLink.style.display = 'inline-block';
+                downloadLink.classList.remove('hidden');
+
+            } catch (e) {
+                console.error(e);
+                resultDiv.innerHTML = `<span style="color:red">Ошибка: ${e.message}</span>`;
+                resultDiv.className = 'result error';
+                resultDiv.classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
